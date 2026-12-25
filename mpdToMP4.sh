@@ -43,6 +43,9 @@ video_mode=false
 # vorhanden) und die Videodateien (geschnitten + ungeschnitten) dort
 # gespeichert. Kann keine AppID/kein Name ermittelt werden, wird -
 # wie bisher - direkt in EXPORT_DIR gespeichert.
+# Liegt im Aufnahme-Ordner eine Steam-UserID (USER_ID_FILE), wird eine
+# Ebene je Konto vorangestellt: EXPORT_DIR/<userid>/<Spielname>/
+# (ohne Spielname: EXPORT_DIR/<userid>/).
 #
 # Aktivierung dauerhaft: gamefolder_mode=true setzen.
 # Aktivierung pro Aufruf: -gamefolder / --gamefolder
@@ -95,12 +98,17 @@ APPID_NAME_MAP="${SCRIPT_DIR}/appid_names.conf"
 # existiert. Reihenfolge: APPID_NAME_MAP > diese Datei > lokale Suche.
 GAME_NAME_FILE="${GAME_NAME_FILE:-game_name.txt}"
 
+# Von clip-mover.sh mitgelieferte Steam-UserID (Ordnername unter
+# userdata, nur Ziffern). Fehlt die Datei, entfaellt die Konto-Ebene.
+USER_ID_FILE="${USER_ID_FILE:-user_id.txt}"
+
 usage() {
     echo "Verwendung: $0 [OPTIONS]"
     echo "Optionen:"
     echo "  -video, --video          Video-Mode (clips -> video/clips)"
     echo "  -gamefolder, --gamefolder Spielename aus AppID ermitteln und"
     echo "                           Ausgabe in Unterordner je Spiel ablegen"
+    echo "                           (mit user_id.txt: <userid>/<Spielname>)"
     echo "  -limit, --limit          Pro AppID nur arbeiten, bis zwei"
     echo "                           verschiedene Videos im Zielverzeichnis"
     echo "                           liegen (geschnitten+ungeschnitten = ein"
@@ -444,6 +452,20 @@ while true; do
         [ -n "$supplied_game_name" ] && echo "Mitgelieferter Spielname gefunden: '$supplied_game_name'"
     fi
 
+    # Mitgelieferte Steam-UserID einlesen (nur Ziffern erlaubt, da sie
+    # als Ordnername verwendet wird)
+    supplied_user_id=""
+    if [ -s "${videoFolder}/${USER_ID_FILE}" ]; then
+        IFS= read -r supplied_user_id < "${videoFolder}/${USER_ID_FILE}" || true
+        supplied_user_id="${supplied_user_id//[[:space:]]/}"
+        if [[ "$supplied_user_id" =~ ^[0-9]+$ ]]; then
+            echo "Mitgelieferte Steam-UserID gefunden: $supplied_user_id"
+        else
+            echo "Warnung: Ungueltige Steam-UserID in ${USER_ID_FILE} wird ignoriert: '$supplied_user_id'" >&2
+            supplied_user_id=""
+        fi
+    fi
+
     # -----------------------------------------------------------------
     # Ordnertyp erkennen:
     #   bg_<appid>_<datum>_<zeit>   -> Videodateien (session.mpd) liegen
@@ -525,7 +547,8 @@ while true; do
     # Zielverzeichnis bestimmen. Standard: EXPORT_DIR direkt.
     # Bei aktivem Spielordner-Modus: Spielename aus AppID lokal
     # ermitteln und - falls gefunden - in Unterordner je Spiel
-    # ablegen. Ohne Treffer bleibt es bei EXPORT_DIR.
+    # ablegen. Ohne Treffer bleibt es bei EXPORT_DIR. Ist eine
+    # Steam-UserID vorhanden, kommt davor eine Ebene je Konto.
     # -----------------------------------------------------------------
     out_dir="$EXPORT_DIR"
     if $gamefolder_mode; then
@@ -545,16 +568,23 @@ while true; do
         fi
         [ -n "$game_name_raw" ] && game_name=$(sanitize_name "$game_name_raw")
 
-        if [ -n "$game_name" ]; then
-            out_dir="${EXPORT_DIR%/}/${game_name}/"
+        if [ -z "$game_name" ]; then
+            echo "Spielordner-Modus: Kein Spielename fuer AppID '$app_id' ermittelbar." >&2
+        fi
+
+        # Relativer Zielpfad: [<userid>/][<Spielname>/]
+        sub_dir="${supplied_user_id:+${supplied_user_id}/}${game_name:+${game_name}/}"
+
+        if [ -n "$sub_dir" ]; then
+            out_dir="${EXPORT_DIR%/}/${sub_dir}"
             if ! mkdir -p "$out_dir"; then
                 echo "Warnung: Unterordner '$out_dir' konnte nicht angelegt werden. Speichere in $EXPORT_DIR." >&2
                 out_dir="$EXPORT_DIR"
             else
-                echo "Spielordner-Modus: AppID $app_id -> '$game_name' [$game_name_src] (Ziel: $out_dir)"
+                echo "Spielordner-Modus: AppID $app_id -> '${game_name:-unbekannt}'${game_name_src:+ [$game_name_src]} (Ziel: $out_dir)"
             fi
         else
-            echo "Spielordner-Modus: Kein Spielename fuer AppID '$app_id' ermittelbar. Speichere in $EXPORT_DIR." >&2
+            echo "Spielordner-Modus: Speichere in $EXPORT_DIR." >&2
         fi
     fi
 

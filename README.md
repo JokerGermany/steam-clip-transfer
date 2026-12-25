@@ -189,6 +189,11 @@ In `-gamefolder` mode the folder name is chosen in this order:
 2. `game_name.txt` supplied by the Deck
 3. Local lookup on the server (`appmanifest_*.acf`, `shortcuts.vdf`)
 
+If the recording folder contains a valid `user_id.txt` (digits only), one level
+per Steam account is added: `<userid>/<game name>/`, or `<userid>/` if the game
+name is unknown. Without `user_id.txt` the output goes to `<game name>/`.
+`-limit` therefore counts per account and game.
+
 ## Testing
 
 ```bash
