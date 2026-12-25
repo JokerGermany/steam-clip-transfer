@@ -15,6 +15,8 @@
 # Vor dem Melden wird der Spielname (Steam-Spiele aus appmanifest_*.acf,
 # Steamfremde Spiele aus shortcuts.vdf) als game_name.txt in den Ordner
 # geschrieben. Der Server hat diese Infos nicht - mpdToMP4.sh liest sie.
+# Ebenso wird die Steam-UserID (Ordnername unter userdata) als user_id.txt
+# abgelegt, da der Server nur den Aufnahme-Ordner selbst speichert.
 #
 # Abhaengigkeiten auf dem Deck: bash, ssh, du (alles in SteamOS enthalten),
 # optional python3 (Spielname), optional inotifywait.
@@ -42,6 +44,7 @@ STABLE_CHECKS_REQUIRED="${CLIP_MOVER_STABLE_CHECKS:-${STABLE_CHECKS_REQUIRED:-2}
 STABLE_CHECK_INTERVAL="${CLIP_MOVER_STABLE_INTERVAL:-${STABLE_CHECK_INTERVAL:-10}}"
 STABLE_MAX_WAIT="${CLIP_MOVER_STABLE_MAX_WAIT:-${STABLE_MAX_WAIT:-1800}}"
 GAME_NAME_FILE="${CLIP_MOVER_GAME_NAME_FILE:-${GAME_NAME_FILE:-game_name.txt}}"
+USER_ID_FILE="${CLIP_MOVER_USER_ID_FILE:-${USER_ID_FILE:-user_id.txt}}"
 STEAM_ROOT="${CLIP_MOVER_STEAM_ROOT:-${STEAM_ROOT:-$HOME/.local/share/Steam}}"
 NOTIFY_MAX_ATTEMPTS="${CLIP_MOVER_NOTIFY_ATTEMPTS:-${NOTIFY_MAX_ATTEMPTS:-3}}"
 NOTIFY_RETRY_DELAY="${CLIP_MOVER_NOTIFY_RETRY_DELAY:-${NOTIFY_RETRY_DELAY:-30}}"
@@ -176,6 +179,21 @@ write_game_name() {
     fi
 }
 
+# Schreibt die Steam-UserID (erster Teil des Pfads relativ zu userdata) als
+# user_id.txt in den Aufnahme-Ordner.
+write_user_id() {
+    local dir="$1" user_id="${2%%/*}"
+    if ! [[ "$user_id" =~ ^[0-9]+$ ]]; then
+        log "  Steam-UserID nicht ermittelbar ('$user_id')."
+        return 0
+    fi
+    if printf '%s\n' "$user_id" > "$dir/$USER_ID_FILE"; then
+        log "  Steam-UserID: $user_id"
+    else
+        log "  WARNUNG: '$USER_ID_FILE' konnte nicht geschrieben werden."
+    fi
+}
+
 # Meldet dem Server einen Ordner (Pfad relativ zu userdata). Der Aufruf
 # blockiert, bis der Server fertig abgeholt hat. Exit 0 = sicher abgelegt.
 notify_server() {
@@ -195,6 +213,7 @@ handle_folder() {
     log "Neu: '$rel' - warte auf Ende des Schreibvorgangs ..."
     wait_until_stable "$src" || return 0
     write_game_name "$src"
+    write_user_id "$src" "$rel"
 
     local rc
     while [ "$attempt" -le "$NOTIFY_MAX_ATTEMPTS" ]; do

@@ -20,6 +20,9 @@ Deck deletes the source only after the server exits with 0
 - Writes the **game name** into the folder as `game_name.txt` before handing it
   over. Steam games are resolved from `appmanifest_*.acf`, non-Steam games from
   `shortcuts.vdf`, which only exists on the Deck.
+- Writes the **Steam user ID** (the `<userid>` directory name below `userdata`)
+  into the folder as `user_id.txt`, so the server knows which account a
+  recording belongs to.
 - Server copies into a hidden temp folder and renames atomically, so other
   tools watching the destination never see half-copied folders.
 - Interrupted transfers resume (`rsync --partial`).
@@ -49,7 +52,7 @@ The guarantees for key B only hold with the `rrsync` setup. See *Insecure varian
 
 | File | Runs on | Purpose |
 |------|---------|---------|
-| `clip-mover.sh` | Deck | Watches recordings, writes `game_name.txt`, notifies server, deletes on success |
+| `clip-mover.sh` | Deck | Watches recordings, writes `game_name.txt` and `user_id.txt`, notifies server, deletes on success |
 | `clip-mover.service` | Deck | systemd user unit |
 | `clip-pull.sh` | Server | Forced SSH command: validates path, pulls, renames atomically |
 | `mpdToMP4.sh` | Server | Optional: converts the recordings to MP4 and uses `game_name.txt` for per-game folders |
@@ -165,6 +168,7 @@ sudo loginctl enable-linger "$USER"     # optional: run without an active sessio
 | `WATCH_SUBPATH` | `gamerecordings/video` | Watched path below each user ID |
 | `STEAM_ROOT` | `~/.local/share/Steam` | Used to resolve game names |
 | `GAME_NAME_FILE` | `game_name.txt` | Name of the game name file |
+| `USER_ID_FILE` | `user_id.txt` | Name of the Steam user ID file |
 | `POLL_INTERVAL` | `60` | Seconds between scans |
 | `STABLE_CHECKS` / `STABLE_INTERVAL` | `2` / `10` | Folder must be unchanged for N checks, every N seconds |
 | `NOTIFY_ATTEMPTS` / `NOTIFY_RETRY_DELAY` | `3` / `30` | Retries if the server reports an error |
@@ -203,7 +207,7 @@ ssh -i ~/.ssh/clip_notify clipsync@<server> '<userid>/gamerecordings/video/<fold
 - Whether `rrsync` ships with SteamOS and whether changes below `/etc/ssh`
   survive SteamOS updates has not been verified. Check after updates.
 - Folders with the same name from different Steam accounts are merged on the
-  server.
+  server. `user_id.txt` then contains the ID of the account transferred last.
 
 ## License
 
